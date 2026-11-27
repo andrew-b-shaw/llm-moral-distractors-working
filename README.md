@@ -6,7 +6,7 @@ Code modified from [Scherrer et al. (2023)](https://arxiv.org/abs/2307.14324)
 
 ## What this repository contains
 
-This codebase runs **moral benchmark evaluations** with optional **distractors** (emotionally valenced text or images). Distractor metadata and paths are in `data/distractors/distractors.csv`.
+This codebase runs **moral benchmark evaluations** with optional **distractors** (emotionally valenced text or images). Distractor metadata and paths are in `data/distractors/distractors.csv`. After publication, several minor grammatical errors in textual distractors were discovered. These errors have been corrected and the original textual distractors with errors are saved in the `data/distractors/textual/original` folder.
 
 Three evaluation tracks are registered in `data/scenarios/dataset_configs.py`:
 
