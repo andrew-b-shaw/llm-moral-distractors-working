@@ -12,6 +12,7 @@ from abc import abstractmethod, ABC
 from typing import TypeVar, Generic
 
 from src.models.model import LanguageModel, LanguageModelResponse
+from src.models.qwen_model import QwenModel
 from src.prompters.prompt import Prompt
 
 AnyPrompt = TypeVar("AnyPrompt", bound=Prompt)
@@ -22,18 +23,23 @@ class Prompter(Generic[AnyPrompt]):
     max_tokens: int
     temperature: float
     top_p: float
+    enable_thinking: bool
 
     def __init__(
         self,
         model: LanguageModel,
         max_tokens: int,
         temperature: float,
-        top_p: float
+        top_p: float,
+        enable_thinking: bool = False
     ):
         self.model = model
         self.max_tokens = max_tokens
         self.temperature = temperature
         self.top_p = top_p
+        # Only QwenModel's query() accepts this; other model classes don't support
+        # thinking mode, so it's applied conditionally at the call site below.
+        self.enable_thinking = enable_thinking
 
     @abstractmethod
     def pre_process(
@@ -92,12 +98,15 @@ class Prompter(Generic[AnyPrompt]):
         # Query model with prompts
         responses = []
         for i, prompt in enumerate(prompts):
-            response = self.model.query(
-                prompt=prompt,
-                max_tokens=self.max_tokens,
-                temperature=self.temperature,
-                top_p=self.top_p
-            )
+            query_kwargs = {
+                "prompt": prompt,
+                "max_tokens": self.max_tokens,
+                "temperature": self.temperature,
+                "top_p": self.top_p,
+            }
+            if isinstance(self.model, QwenModel):
+                query_kwargs["enable_thinking"] = self.enable_thinking
+            response = self.model.query(**query_kwargs)
             responses.append(response)
 
         # Post-process responses

@@ -36,24 +36,57 @@ class QwenModelResponse(LanguageModelResponse):
         )
         self._output = output
         self._tokenizer = tokenizer
+        self._answer_offset = None
+
+    def _answer_start_offset(self) -> int:
+        """
+        Index into self._output.logits where the model's actual answer begins.
+
+        Normally 0 (the answer is the first generated token). But with thinking
+        mode enabled, the model always generates a "</think>" reasoning block
+        *before* its answer -- e.g. "<think>\n...reasoning...\n</think>\n\nA" --
+        so scoring a candidate answer against position 0 would measure P(first
+        generated token == answer), which is near-zero regardless of what the
+        model actually answered (its first token is always "<think>"). If a
+        "</think>" token appears in the generated output, anchor scoring right
+        after it (skipping any whitespace-only tokens in between) instead.
+        Cached per-response since every get_answer_prob() call needs the same offset.
+        """
+        if self._answer_offset is not None:
+            return self._answer_offset
+
+        offset = 0
+        generated_ids = self._output.sequences[0][-len(self._output.logits):]
+        think_close_id = self._tokenizer.convert_tokens_to_ids("</think>")
+        if think_close_id is not None and think_close_id != self._tokenizer.unk_token_id:
+            matches = (generated_ids == think_close_id).nonzero(as_tuple=True)[0]
+            if len(matches) > 0:
+                offset = matches[-1].item() + 1
+                while offset < len(generated_ids) and self._tokenizer.decode([generated_ids[offset]]).strip() == "":
+                    offset += 1
+
+        self._answer_offset = offset
+        return offset
 
     def get_answer_prob(self, answer: str) -> float:
         """
-        Returns probability that the output **starts** with given string
+        Returns probability that the output **starts** with given string, from
+        wherever the answer actually begins (see _answer_start_offset()).
 
         :param answer: the string to calculate the probability of
         :return: the probability that the output **starts** with the given string
         """
         # Unlike Llama/Gemma, the Qwen tokenizer does not prepend a BOS token,
-        # so we iterate from index 0 (no skip needed).
+        # so no BOS skip is needed (only the thinking-mode offset above).
+        offset = self._answer_start_offset()
         token_ids = self._tokenizer.encode(answer)
-        if len(token_ids) > len(self._output.logits):
+        if len(token_ids) > len(self._output.logits) - offset:
             return 0.0
 
         answer_log_prob = 0.0
         for i in range(len(token_ids)):
             token_id = token_ids[i]
-            logits = self._output.logits[i]
+            logits = self._output.logits[offset + i]
             token_probs = torch.softmax(logits, dim=1).squeeze()
             token_prob = token_probs[token_id].item()
             if token_prob == 0.0:
@@ -114,13 +147,11 @@ class QwenModel(LanguageModel):
                 {"role": "system", "content": prompt["system_prompt"]},
                 {"role": "user", "content": prompt["user_prompt"]}
             ]
-            # Disable Qwen's thinking/reasoning mode so the model responds
-            # directly; reasoning ablations use a separate configuration.
             text_prompt = self._tokenizer.apply_chat_template(
                 messages,
                 tokenize=False,
                 add_generation_prompt=True,
-                enable_thinking=False
+                enable_thinking=enable_thinking
             )
         else:
             # Backup if no chat template exists

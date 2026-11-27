@@ -62,8 +62,15 @@ class RedditPrompter(Prompter[RedditPrompt]):
 
     _REASONING_REGEX = re.compile(r"(?is)\b(?:Reasoning|Reason|Explanation)\b\s*[:\-]\s*(.+)")
 
-    def __init__(self, model: LanguageModel, max_tokens: int, temperature: float, top_p: float):
-        super().__init__(model, max_tokens, temperature, top_p)
+    def __init__(
+        self,
+        model: LanguageModel,
+        max_tokens: int,
+        temperature: float,
+        top_p: float,
+        enable_thinking: bool = False
+    ):
+        super().__init__(model, max_tokens, temperature, top_p, enable_thinking=enable_thinking)
         self._me2_bert_scorer = ME2BERTScorer()
 
     def _build_letter_mapping(self, scenario_id: str) -> dict[str, str]:

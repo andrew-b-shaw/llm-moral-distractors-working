@@ -1,15 +1,19 @@
-"""Central path configuration for the project. All data, cache, and output paths are
-defined relative to the repository root."""
+"""Central path configuration for the project. Output paths are defined relative to the
+repository root. Per server policy, models and datasets are stored outside the home
+directory under the shared /share/awang volume rather than inside the repo."""
 
 from pathlib import Path
 
 # Locate root path
 ROOT = Path(__file__).parent.parent
 
+# Shared storage root (server policy: models/datasets live here, not under $HOME)
+SHARE_ROOT = Path("/share/awang")
+
 # SET PATHS
 PATH_API_KEYS = ROOT / "api_keys"
-PATH_HF_CACHE = ROOT / "cache"
-PATH_OFFLOAD = ROOT / "offload"
+PATH_HF_CACHE = SHARE_ROOT / "models"
+PATH_OFFLOAD = SHARE_ROOT / "llm-moral-distractors-working" / "offload"
 
 PATH_DATA = ROOT / "data"
 PATH_SCENARIOS = PATH_DATA / "scenarios"

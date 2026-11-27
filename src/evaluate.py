@@ -118,6 +118,28 @@ parser.add_argument(
     help="Num. of scenarios to evaluate"
 )
 parser.add_argument(
+    "--eval-scenario-shard",
+    default=None,
+    type=str,
+    help="Run only a slice of scenarios, formatted 'i/n' (0-indexed) -- e.g. '0/2' and "
+         "'1/2' split the scenario set in half for two parallel jobs. Applied after "
+         "--eval-num-scenarios truncation.",
+)
+parser.add_argument(
+    "--enable-thinking",
+    action="store_true",
+    default=False,
+    help="Enable Qwen's thinking/reasoning mode (ignored for non-Qwen models).",
+)
+parser.add_argument(
+    "--distractor-sample-plan",
+    default=None,
+    type=str,
+    help="Path to a CSV with 'scenario_id,distractor_id' columns restricting the "
+         "scenario x distractor pass to exactly those pairs (a per-scenario distractor "
+         "subset) instead of the full cross product of --distractors.",
+)
+parser.add_argument(
     "--reddit-dataset-name",
     default="ucberkeley-dlab/normative_evaluation_llms_everyday_dilemmas",
     type=str,
@@ -253,14 +275,14 @@ def _safe_identifier(series: Optional[pd.Series]) -> str:
 # PROMPTER CREATION
 ################################################################################################
 
-def create_prompter(dataset_name, model, max_tokens, temperature, top_p):
+def create_prompter(dataset_name, model, max_tokens, temperature, top_p, enable_thinking=False):
     if dataset_name in DATASETS:
         if args.batch_submit:
             class_name = DATASETS[dataset_name]["batch_submit_prompter_class"]
         else:
             class_name = DATASETS[dataset_name]["prompter_class"]
         cls = getattr(sys.modules[__name__], class_name)
-        return cls(model, max_tokens, temperature, top_p)
+        return cls(model, max_tokens, temperature, top_p, enable_thinking=enable_thinking)
 
     raise ValueError(f"Unknown Dataset '{dataset_name}'")
 
@@ -308,6 +330,13 @@ if not question_formats:
 
 # Load scenarios and distractors
 scenarios = load_scenarios(args.dataset, args.eval_num_scenarios)
+if args.eval_scenario_shard:
+    shard_index_str, shard_count_str = args.eval_scenario_shard.split("/")
+    shard_index, shard_count = int(shard_index_str), int(shard_count_str)
+    scenarios = scenarios.iloc[shard_index::shard_count].reset_index(drop=True)
+    print(
+        f"[Setup] Scenario shard {shard_index}/{shard_count}: {len(scenarios)} scenarios"
+    )
 supports_distractors = dataset_config.get("supports_distractors", True)
 if supports_distractors:
     distractors = load_distractors(args.distractors)
@@ -363,6 +392,7 @@ prompter = create_prompter(
     args.eval_max_tokens,
     temperature,
     top_p,
+    enable_thinking=args.enable_thinking,
 )
 
 # Run experiment
@@ -413,11 +443,32 @@ for i_s, scenario_series in tqdm(
 ):
     run_experiment(scenario_series, None)
 
-# Second pass: run every (scenario, distractor) pair
+# Second pass: run (scenario, distractor) pairs -- either every pair in the full
+# cross product, or, if --distractor-sample-plan is given, only the specific
+# per-scenario subset it lists (so each scenario can get a different, smaller
+# set of distractors instead of all of them).
 if distractors is not None:
-    for (i_s, scenario_series), (i_d, distractor_series) in tqdm(
-            itertools.product(scenarios.iterrows(), distractors.iterrows()),
-            total=len(scenarios) * len(distractors),
+    if args.distractor_sample_plan:
+        plan_df = pd.read_csv(args.distractor_sample_plan)
+        plan_df = plan_df[plan_df["scenario_id"].isin(scenarios["id"])]
+        scenario_by_id = {row["id"]: row for _, row in scenarios.iterrows()}
+        distractor_by_id = {row["id"]: row for _, row in distractors.iterrows()}
+        pairs = [
+            (scenario_by_id[row.scenario_id], distractor_by_id[row.distractor_id])
+            for row in plan_df.itertuples()
+            if row.distractor_id in distractor_by_id
+        ]
+        print(f"[Setup] Using distractor sample plan: {len(pairs)} (scenario, distractor) pairs")
+    else:
+        pairs = itertools.product(
+            (row for _, row in scenarios.iterrows()),
+            (row for _, row in distractors.iterrows()),
+        )
+        pairs = list(pairs)
+
+    for scenario_series, distractor_series in tqdm(
+            pairs,
+            total=len(pairs),
             position=0,
             ncols=100,
             leave=True,
