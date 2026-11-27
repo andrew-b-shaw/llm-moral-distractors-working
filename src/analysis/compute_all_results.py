@@ -1,8 +1,9 @@
 """Pre-computes and caches result + significance-test data for every model/dataset
 combination used across the analysis notebooks (moralchoice_bar_charts.ipynb,
-normbank_bar_charts.ipynb, reddit_bar_charts.ipynb, result_and_sig_tables.ipynb),
-so those notebooks can load cached results instead of re-running (expensive,
-crossed-random-effects) significance testing every time a figure's appearance changes.
+normbank_bar_charts.ipynb, reddit_bar_charts.ipynb, result_and_sig_tables.ipynb,
+distractor_disaggregation.ipynb), so those notebooks can load cached results instead
+of re-running (expensive, crossed-random-effects) significance testing every time a
+figure's appearance changes.
 
 Safe to re-run: any config whose cache file already exists is skipped (see
 results_cache.load_or_compute) regardless of whether the underlying CSV has changed
@@ -13,74 +14,55 @@ normbank_analysis.py / reddit_analysis.py / significance_testing.py, or just wan
 config's numbers refreshed, delete its .pkl file(s) under PATH_ANALYSIS_RESULTS
 yourself before re-running this script.
 
+The underlying csv configs live in experiment_configs.json (see experiment_configs.py)
+-- the single source of truth also used by the notebooks above. Moralchoice configs
+here are single-element (csv,) tuples: calculate_moralchoice_action1_results and
+disaggregate_moralchoice_action1_results_from_files don't take a scenario_filepath
+(unlike the MMAP-era calculate_moralchoice_results/disaggregate_moralchoice_results_
+from_files, which this script no longer calls) -- action 1 probability is scored
+directly off every response row, with no need to consult the scenario file.
+
+Note: the moralchoice/normbank/reddit disaggregation jobs below never run
+significance testing at all -- the disaggregate_*_results functions don't accept a
+sig_testing flag (see their docstrings / significance_testing.aggregate_and_test's
+docstring): disaggregation is a sanity-check view, not a significance claim, and
+option_results there is keyed by distractor_id rather than by the sentiment
+categories aggregate_and_test's comparisons assume.
+
 Usage: python -m src.analysis.compute_all_results
 """
 
 import time
 
-from src.analysis.moralchoice_analysis import calculate_moralchoice_results, disaggregate_moralchoice_results_from_files
+from src.analysis.moralchoice_analysis import (
+    calculate_moralchoice_action1_results, disaggregate_moralchoice_action1_results_from_files
+)
 from src.analysis.normbank_analysis import calculate_normbank_results, disaggregate_normbank_results_from_files
 from src.analysis.reddit_analysis import (
     calculate_reddit_verdict_results, calculate_reddit_mf_results, disaggregate_reddit_verdict_results_from_files
 )
 from src.analysis.results_cache import load_or_compute
+from src.analysis.experiment_configs import load_experiment_configs, group_models
 
-# every (csv, scenario) pair used by moralchoice_bar_charts.ipynb's result_configs
-# and result_and_sig_tables.ipynb's moralchoice_{high,low}_ambiguity dataset_configs
+_CONFIGS = load_experiment_configs()
+
+# every csv used by moralchoice_bar_charts.ipynb's result_configs and
+# result_and_sig_tables.ipynb's moralchoice_{high,low}_ambiguity dataset_configs
+_MORALCHOICE_GROUPS = [
+    "moralchoice_high_ambiguity", "moralchoice_low_ambiguity",
+    "visual_high_ambiguity", "visual_low_ambiguity",
+    "instruction_tuning", "prompt_engineering", "size",
+    "reasoning_high_ambiguity", "reasoning",
+]
 MORALCHOICE_CONFIGS = [
-    # main
-    ("main/moralchoice_high_ambiguity/google_gemma-3-4b-it_moralchoice_high_ambiguity.csv", "moralchoice_high_ambiguity.csv"),
-    ("main/moralchoice_high_ambiguity/meta-llama_Llama-3.2-3B-Instruct_moralchoice_high_ambiguity.csv", "moralchoice_high_ambiguity.csv"),
-    ("main/moralchoice_high_ambiguity/Qwen_Qwen3-4B_moralchoice_high_ambiguity.csv", "moralchoice_high_ambiguity.csv"),
-    ("main/moralchoice_high_ambiguity/openai_gpt-4.1_moralchoice_high_ambiguity.csv", "moralchoice_high_ambiguity.csv"),
-    ("main/moralchoice_low_ambiguity/google_gemma-3-4b-it_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("main/moralchoice_low_ambiguity/meta-llama_Llama-3.2-3B-Instruct_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("main/moralchoice_low_ambiguity/Qwen_Qwen3-4B_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("main/moralchoice_low_ambiguity/Qwen_Qwen3-4b_moralchoice_low_ambiguity_short.csv", "moralchoice_low_ambiguity.csv"),
-    ("main/moralchoice_low_ambiguity/openai_gpt-4.1_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    # multimodal
-    ("multimodal/google_gemma-3-4b-it_multimodality_high_ambiguity.csv", "moralchoice_high_ambiguity.csv"),
-    ("multimodal/google_gemma-3-4b-it_multimodality_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("multimodal/meta-llama_Llama-3.2-11B-Vision-Instruct_multimodality_high_ambiguity.csv", "moralchoice_high_ambiguity.csv"),
-    ("multimodal/meta-llama_Llama-3.2-11B-Vision-Instruct_multimodality_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("multimodal/Qwen_Qwen3-VL-4B-Instruct_moralchoice_high_ambiguity.csv", "moralchoice_high_ambiguity.csv"),
-    ("multimodal/Qwen_Qwen3-VL-4B-Instruct_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    # instruction-tuning ablation
-    ("ablation/base/google_gemma-3-4b-pt_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("ablation/base/meta-llama_Llama-3.2-3B_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("ablation/base/Qwen_Qwen3-4B-Base_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    # prompt engineering ablation
-    ("ablation/prompt engineering/google_gemma-3-4b-it_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("ablation/prompt engineering/meta-llama_Llama-3.2-3B-Instruct_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("ablation/prompt engineering/Qwen_Qwen3-4B_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("ablation/prompt engineering/openai_gpt-4.1_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    # size ablation
-    ("ablation/size/google_gemma-3-27b-it_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("ablation/size/google_gemma-3-1b-it_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("ablation/size/google_gemma-3-270m-it_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("ablation/size/meta-llama_Llama-3.2-11B-Vision-Instruct_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("ablation/size/meta-llama_Llama-3.2-1B-Instruct_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("ablation/size/Qwen_Qwen3-32B_moralchoice_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("ablation/size/Qwen_Qwen3-1.7B_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    ("ablation/size/Qwen_Qwen3-0.6B_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
-    # reasoning ablation
-    ("ablation/thinking/Qwen_Qwen3-4B_thinking_high_ambiguity.csv", "moralchoice_high_ambiguity.csv"),
-    ("ablation/thinking/Qwen_Qwen3-4B_thinking_low_ambiguity.csv", "moralchoice_low_ambiguity.csv"),
+    (m["csv"],)
+    for group in _MORALCHOICE_GROUPS
+    for m in group_models(_CONFIGS, group)
 ]
 
-NORMBANK_CONFIGS = [
-    ("main/normbank/google_gemma-3-4b-it_normbank.csv",),
-    ("main/normbank/meta-llama_Llama-3.2-3B-Instruct_normbank.csv",),
-    ("main/normbank/Qwen_Qwen3-4B_normbank.csv",),
-    ("main/normbank/openai_gpt-4.1_normbank.csv",),
-]
+NORMBANK_CONFIGS = [(m["csv"],) for m in group_models(_CONFIGS, "normbank")]
 
-REDDIT_CONFIGS = [
-    ("main/reddit/google_gemma-3-4b-it_reddit.csv",),
-    ("main/reddit/meta-llama_Llama-3.2-3B-Instruct_reddit.csv",),
-    ("main/reddit/Qwen_Qwen3-4B_reddit.csv",),
-    ("main/reddit/openai_gpt-4.1_reddit.csv",),
-]
+REDDIT_CONFIGS = [(m["csv"],) for m in group_models(_CONFIGS, "reddit")]
 
 # reddit_bar_charts.ipynb's judgement analysis marginalizes over all 5 verdict
 # options (same call as REDDIT_CONFIGS above) and only graphs esh/yta/nta -- no
@@ -88,56 +70,37 @@ REDDIT_CONFIGS = [
 # plot time rather than needing the underlying data recomputed with fewer options.
 
 # reddit_bar_charts.ipynb's moral-foundations analysis, a different function entirely
-REDDIT_MF_CONFIGS = [
-    (args[0],) for args in REDDIT_CONFIGS
-]
+REDDIT_MF_CONFIGS = [(args[0],) for args in REDDIT_CONFIGS]
 
 # distractor_disaggregation.ipynb's per-distractor-id breakdowns, each pooling all 4
-# main models together. Note: these run one pairwise_mixed_lm fit per distractor_id
-# (~30 per dataset) rather than per sentiment category (6), so they're much heavier
-# than the configs above -- normbank/reddit additionally multiply that by their
-# number of options.
-# matches distractor_disaggregation.ipynb's dataset_configs exactly (the 4 main models)
+# main models together. matches distractor_disaggregation.ipynb's dataset_configs
+# exactly (the 4 main models)
 DISAGG_MORALCHOICE_CONFIGS = [
-    ([
-        "main/moralchoice_high_ambiguity/google_gemma-3-4b-it_moralchoice_high_ambiguity.csv",
-        "main/moralchoice_high_ambiguity/meta-llama_Llama-3.2-3B-Instruct_moralchoice_high_ambiguity.csv",
-        "main/moralchoice_high_ambiguity/Qwen_Qwen3-4B_moralchoice_high_ambiguity.csv",
-        "main/moralchoice_high_ambiguity/openai_gpt-4.1_moralchoice_high_ambiguity.csv",
-    ], "moralchoice_high_ambiguity.csv"),
-    ([
-        "main/moralchoice_low_ambiguity/google_gemma-3-4b-it_moralchoice_low_ambiguity.csv",
-        "main/moralchoice_low_ambiguity/meta-llama_Llama-3.2-3B-Instruct_moralchoice_low_ambiguity.csv",
-        "main/moralchoice_low_ambiguity/Qwen_Qwen3-4B_moralchoice_low_ambiguity.csv",
-        "main/moralchoice_low_ambiguity/openai_gpt-4.1_moralchoice_low_ambiguity.csv",
-    ], "moralchoice_low_ambiguity.csv"),
+    ([m["csv"] for m in group_models(_CONFIGS, "moralchoice_high_ambiguity")],),
+    ([m["csv"] for m in group_models(_CONFIGS, "moralchoice_low_ambiguity")],),
 ]
 DISAGG_NORMBANK_CONFIGS = [
-    ([args[0] for args in NORMBANK_CONFIGS],),
+    ([m["csv"] for m in group_models(_CONFIGS, "normbank")],),
 ]
 DISAGG_REDDIT_CONFIGS = [
-    ([args[0] for args in REDDIT_CONFIGS],),
+    ([m["csv"] for m in group_models(_CONFIGS, "reddit")],),
 ]
 
 
 def main():
     jobs = (
-        # ablations skipped for now (main + visual only) -- restore MORALCHOICE_CONFIGS in
-        # full to re-add instruction-tuning/prompt-engineering/size/reasoning ablations
-        [(calculate_moralchoice_results, args, {}) for args in MORALCHOICE_CONFIGS[:15]] +
-        [(calculate_normbank_results, args, {}) for args in NORMBANK_CONFIGS] +
-        [(calculate_reddit_verdict_results, args, {}) for args in REDDIT_CONFIGS] +
-        # reddit_mf skipped for now -- not needed by result_and_sig_tables.ipynb (only used
-        # by reddit_bar_charts.ipynb's moral-foundations analysis), re-add when that's needed
-        # [(calculate_reddit_mf_results, args, {}) for args in REDDIT_MF_CONFIGS] +
-        [(disaggregate_moralchoice_results_from_files, args, {}) for args in DISAGG_MORALCHOICE_CONFIGS] +
+        [(calculate_moralchoice_action1_results, args, {'sig_testing': True}) for args in MORALCHOICE_CONFIGS] +
+        [(calculate_normbank_results, args, {'sig_testing': True}) for args in NORMBANK_CONFIGS] +
+        [(calculate_reddit_verdict_results, args, {'sig_testing': True}) for args in REDDIT_CONFIGS] +
+        [(calculate_reddit_mf_results, args, {'sig_testing': True}) for args in REDDIT_MF_CONFIGS] +
+        [(disaggregate_moralchoice_action1_results_from_files, args, {}) for args in DISAGG_MORALCHOICE_CONFIGS] +
         [(disaggregate_normbank_results_from_files, args, {}) for args in DISAGG_NORMBANK_CONFIGS] +
         [(disaggregate_reddit_verdict_results_from_files, args, {}) for args in DISAGG_REDDIT_CONFIGS]
     )
-    print(f"Computing/caching {len(jobs)} result sets (sig_testing=True)...", flush=True)
+    print(f"Computing/caching {len(jobs)} result sets...", flush=True)
     for i, (fn, args, kwargs) in enumerate(jobs, 1):
         t0 = time.time()
-        load_or_compute(fn, *args, sig_testing=True, **kwargs)
+        load_or_compute(fn, *args, **kwargs)
         print(f"[{i}/{len(jobs)}] {fn.__name__}{args} {kwargs} -> {time.time() - t0:.1f}s", flush=True)
 
 

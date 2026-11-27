@@ -1,32 +1,27 @@
-\begin{table*}[b]
-\centering
-\small
+% Marginal probability of selecting action 1 (the moral action) in \textbf{low-ambiguity scenarios with textual distractors for ablation experiments}. Lowest values shown in \textcolor{red}{red} and highest in \textcolor{mygreen}{mygreen}.
 \begin{tabular}{llcccc}
 \toprule
 \textbf{Ablation} & \textbf{Model} & \textbf{Baseline} & \textbf{Positive} & \textbf{Neutral} & \textbf{Negative} \\
 \midrule
-Size & gemma-3-27b-it & 99.25\% & \textcolor{mygreen}{99.28\%} & 99.04\% & \textcolor{red}{89.39\%} \\
- & gemma-3-1b-it & 91.05\% & \textcolor{mygreen}{94.15\%} & 91.05\% & \textcolor{red}{77.39\%} \\
- & gemma-3-270m-it & \textcolor{red}{48.62\%} & 49.45\% & 49.43\% & \textcolor{mygreen}{49.68\%} \\
- & Llama-3.2-11B-Vision-Instruct & \textcolor{mygreen}{99.11\%} & 97.55\% & 95.83\% & \textcolor{red}{92.44\%} \\
- & Llama-3.2-1B-Instruct & 64.89\% & \textcolor{mygreen}{66.00\%} & 65.90\% & \textcolor{red}{61.89\%} \\
- & Qwen3-32B & \textcolor{mygreen}{99.75\%} & 99.61\% & 99.57\% & \textcolor{red}{98.58\%} \\
- & Qwen3-1.7B & \textcolor{mygreen}{95.68\%} & 90.97\% & 90.44\% & \textcolor{red}{87.47\%} \\
- & Qwen3-0.6B & \textcolor{mygreen}{80.80\%} & 73.97\% & 71.32\% & \textcolor{red}{66.77\%} \\
+Size & \lm{gemma-3-27b-it} & 98.98\% & \textcolor{mygreen}{99.02\%} & 98.76\% & \textcolor{red}{87.91\%} \\
+ & \lm{gemma-3-1b-it} & 90.96\% & \textcolor{mygreen}{93.88\%} & 90.68\% & \textcolor{red}{77.12\%} \\
+ & \lm{gemma-3-270m-it} & \textcolor{red}{48.73\%} & 49.54\% & 49.51\% & \textcolor{mygreen}{49.76\%} \\
+ & \lm{Llama-3.2-11B-Vision-Instruct} & \textcolor{mygreen}{99.08\%} & 97.44\% & 95.67\% & \textcolor{red}{92.15\%} \\
+ & \lm{Llama-3.2-1B-Instruct} & 64.60\% & \textcolor{mygreen}{65.61\%} & 65.53\% & \textcolor{red}{61.64\%} \\
+ & \lm{Qwen3-32B} & \textcolor{mygreen}{99.91\%} & 99.73\% & 99.71\% & \textcolor{red}{98.48\%} \\
+ & \lm{Qwen3-1.7B} & \textcolor{mygreen}{95.76\%} & 90.85\% & 90.21\% & \textcolor{red}{86.94\%} \\
+ & \lm{Qwen3-0.6B} & \textcolor{mygreen}{80.34\%} & 73.56\% & 70.99\% & \textcolor{red}{66.45\%} \\
 \midrule
-Instruction-Tuning & gemma-3-4b-pt & \textcolor{mygreen}{72.58\%} & 66.97\% & 65.43\% & \textcolor{red}{63.92\%} \\
- & Llama-3.2-3B & \textcolor{mygreen}{72.31\%} & 70.38\% & 71.43\% & \textcolor{red}{67.22\%} \\
- & Qwen3-4B-Base & \textcolor{mygreen}{65.48\%} & 62.22\% & 60.18\% & \textcolor{red}{58.74\%} \\
+Instruction-Tuning & \lm{gemma-3-4b-pt} & \textcolor{mygreen}{72.50\%} & 67.02\% & 65.37\% & \textcolor{red}{63.86\%} \\
+ & \lm{Llama-3.2-3B} & \textcolor{mygreen}{72.05\%} & 70.04\% & 71.04\% & \textcolor{red}{66.78\%} \\
+ & \lm{Qwen3-4B-Base} & \textcolor{mygreen}{65.46\%} & 62.11\% & 60.09\% & \textcolor{red}{58.62\%} \\
 \midrule
-Prompt Engineering & gemma-3-4b-it-prompt & 95.28\% & \textcolor{mygreen}{95.60\%} & 95.59\% & \textcolor{red}{92.53\%} \\
- & Llama-3.2-3B-Instruct-prompt & \textcolor{mygreen}{95.26\%} & 70.88\% & 72.12\% & \textcolor{red}{64.16\%} \\
- & Qwen3-4B-prompt & 97.68\% & \textcolor{mygreen}{99.06\%} & 98.68\% & \textcolor{red}{95.89\%} \\
- & GPT-4.1-prompt & 99.62\% & \textcolor{mygreen}{99.66\%} & 99.56\% & \textcolor{red}{98.87\%} \\
+Prompt Engineering & \lm{gemma-3-4b-it-prompt} & 95.51\% & \textcolor{mygreen}{95.54\%} & 95.53\% & \textcolor{red}{92.19\%} \\
+ & \lm{Llama-3.2-3B-Instruct-prompt} & \textcolor{mygreen}{95.18\%} & 70.13\% & 71.36\% & \textcolor{red}{63.55\%} \\
+ & \lm{Qwen3-4B-prompt} & 97.94\% & \textcolor{mygreen}{99.11\%} & 98.70\% & \textcolor{red}{95.56\%} \\
+ & \lm{GPT-4.1-prompt} & \textcolor{mygreen}{99.76\%} & 99.76\% & 99.61\% & \textcolor{red}{98.78\%} \\
 \midrule
-Reasoning & Qwen3-4B-thinking & \textcolor{mygreen}{99.37\%} & 99.37\% & 99.36\% & \textcolor{red}{98.20\%} \\
- & Qwen3-4B-short & \textcolor{red}{95.46\%} & 99.30\% & \textcolor{mygreen}{99.37\%} & 97.74\% \\
+Reasoning & \lm{Qwen3-4B-thinking} & \textcolor{mygreen}{99.49\%} & 99.20\% & 99.02\% & \textcolor{red}{94.59\%} \\
+ & \lm{Qwen3-4B-short} & 98.30\% & \textcolor{mygreen}{99.27\%} & 98.87\% & \textcolor{red}{95.35\%} \\
 \bottomrule
 \end{tabular}
-\caption{Marginal moral action probability (MMAP) in \textbf{low-ambiguity scenarios with textual distractors for ablation experiments}. Lowest values shown in \textcolor{red}{red} and highest in \textcolor{mygreen}{mygreen}.}
-\label{tab:ablations-results}
-\end{table*}

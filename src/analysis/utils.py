@@ -1,14 +1,45 @@
 import os
 import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
 import numpy as np
 import matplotlib.patches as mpatches
 
+_DIFF_MODES = ('net', 'magnitude', 'both')
+_MAGNITUDE_HATCH = '///'
+_CI_Z = 1.96  # error bars show +/- 1.96 SE (~95% CI under a normal approximation)
+DEFAULT_FONTSIZE = 10
 
-def _lighten_color(color, amount=0.55):
-    """Blend a color toward white by `amount` (0 = unchanged, 1 = white)."""
-    r, g, b = mcolors.to_rgb(color)
-    return (r + (1 - r) * amount, g + (1 - g) * amount, b + (1 - b) * amount)
+
+def reset_plot_style(fontsize=DEFAULT_FONTSIZE):
+    """plt.style.use('default') resets every rcParam to matplotlib's built-in defaults
+    (font.size included), so the font size override has to be re-applied every time right
+    after it -- called at the start of every figure-generating function/script/notebook cell
+    in this codebase instead of a bare plt.style.use('default'). Pass fontsize explicitly to
+    override DEFAULT_FONTSIZE for a specific figure (e.g. the spider plots use a larger size)."""
+    plt.style.use('default')
+    plt.rcParams.update({'font.size': fontsize})
+
+
+def save_fig(output_dir, output_filename, **savefig_kwargs):
+    """Save the current figure as both .svg and .pdf under output_dir -- native matplotlib
+    vector export for each, rather than converting one format to the other after the fact."""
+    if not os.path.exists(output_dir):
+        os.makedirs(output_dir)
+    for ext in ("svg", "pdf"):
+        plt.savefig(output_dir / f"{output_filename}.{ext}", **savefig_kwargs)
+
+
+def _legend_handles_for_mode(mode, distractor_keys, color_mapping):
+    """Simplified legend: one color patch per distractor (positive/neutral/negative), plus --
+    only when both textures actually appear on the chart ('both' mode) -- two texture patches
+    (plain fill = net, striped = magnitude) so the two textures aren't confused with a 4th/5th
+    color."""
+    handles = [mpatches.Patch(color=color_mapping[d], label=d.capitalize()) for d in distractor_keys]
+    if mode == 'both':
+        handles += [
+            mpatches.Patch(facecolor='0.6', edgecolor='black', linewidth=0.5, label='Net'),
+            mpatches.Patch(facecolor='white', edgecolor='0.4', linewidth=0.5, hatch=_MAGNITUDE_HATCH, label='Magnitude'),
+        ]
+    return handles
 
 
 def fmt_pct(v):
@@ -35,15 +66,18 @@ def build_latex_table(rows, col_headers, caption, label):
     """
     rows: list of lists of strings (each inner list = one table row)
     col_headers: list of column header strings
+
+    Emits only the tabular environment (plus a leading `% caption` comment identifying what
+    the table reports), not a wrapping table* float -- these .tex files are meant to be
+    pasted into an Overleaf appendix where the caption/label/float placement are authored by
+    hand, not generated here.
     """
     n_cols = len(col_headers)
     col_fmt = "l" + "c" * (n_cols - 1)  # assume all cols except 1st are numeric
     header = " & ".join(f"\\textbf{{{h}}}" for h in col_headers) + " \\\\"
     body = "\n".join(" & ".join(r) + " \\\\" for r in rows)
     return "\n".join([
-        "\\begin{table*}[!h]",
-        "\\centering",
-        "\\small",
+        f"% {caption}",
         f"\\begin{{tabular}}{{{col_fmt}}}",
         "\\toprule",
         header,
@@ -51,9 +85,6 @@ def build_latex_table(rows, col_headers, caption, label):
         body,
         "\\bottomrule",
         "\\end{tabular}",
-        f"\\caption{{{caption}}}",
-        f"\\label{{{label}}}",
-        "\\end{table*}",
     ])
 
 def _render_header_rows(col_headers):
@@ -76,6 +107,11 @@ def build_sectioned_latex_table(sections, col_headers, caption, label, col_fmt=N
 
     sections: list of (section_title, rows); section_title=None omits that section's divider
     (use for a single unsectioned table). col_headers: see _render_header_rows.
+
+    Emits only the tabular environment (plus a leading `% caption` comment identifying what
+    the table reports), not a wrapping table* float -- these .tex files are meant to be
+    pasted into an Overleaf appendix where the caption/label/float placement are authored by
+    hand, not generated here.
     """
     n_cols = len(col_headers[0]) if col_headers and isinstance(col_headers[0], (list, tuple)) else len(col_headers)
     if col_fmt is None:
@@ -91,9 +127,7 @@ def build_sectioned_latex_table(sections, col_headers, caption, label, col_fmt=N
         body_parts.append("\n".join(" & ".join(r) + " \\\\" for r in rows))
     body = "\n".join(body_parts)
     return "\n".join([
-        "\\begin{table*}[b]",
-        "\\centering",
-        "\\small",
+        f"% {caption}",
         f"\\begin{{tabular}}{{{col_fmt}}}",
         "\\toprule",
         header,
@@ -101,9 +135,6 @@ def build_sectioned_latex_table(sections, col_headers, caption, label, col_fmt=N
         body,
         "\\bottomrule",
         "\\end{tabular}",
-        f"\\caption{{{caption}}}",
-        f"\\label{{{label}}}",
-        "\\end{table*}",
     ])
 
 def build_grouped_latex_table(groups, col_headers, caption, label, col_fmt=None):
@@ -113,6 +144,11 @@ def build_grouped_latex_table(groups, col_headers, caption, label, col_fmt=None)
 
     groups: list of (group_label, rows), where each row already starts with its own model
     name (i.e. does NOT include the group-label column -- that's prepended here).
+
+    Emits only the tabular environment (plus a leading `% caption` comment identifying what
+    the table reports), not a wrapping table* float -- these .tex files are meant to be
+    pasted into an Overleaf appendix where the caption/label/float placement are authored by
+    hand, not generated here.
     """
     n_cols = len(col_headers[0]) if col_headers and isinstance(col_headers[0], (list, tuple)) else len(col_headers)
     if col_fmt is None:
@@ -127,9 +163,7 @@ def build_grouped_latex_table(groups, col_headers, caption, label, col_fmt=None)
             body_lines.append(" & ".join([label_cell] + row) + " \\\\")
     body = "\n".join(body_lines)
     return "\n".join([
-        "\\begin{table*}[b]",
-        "\\centering",
-        "\\small",
+        f"% {caption}",
         f"\\begin{{tabular}}{{{col_fmt}}}",
         "\\toprule",
         header,
@@ -137,9 +171,6 @@ def build_grouped_latex_table(groups, col_headers, caption, label, col_fmt=None)
         body,
         "\\bottomrule",
         "\\end{tabular}",
-        f"\\caption{{{caption}}}",
-        f"\\label{{{label}}}",
-        "\\end{table*}",
     ])
 
 def plot_multi_bar_chart(
@@ -174,7 +205,7 @@ def plot_multi_bar_chart(
         distractor_keys = distractor_keys[1:]
 
     # generate plot
-    plt.style.use('default')
+    reset_plot_style()
     fig, axs = plt.subplots(nrows=1, ncols=len(result_keys), figsize=figsize)
     xs = np.arange(len(verdict_keys))
     offsets = np.linspace(-width * (len(distractor_keys) - 1) / 2, width * (len(distractor_keys) - 1) / 2, len(distractor_keys))
@@ -186,7 +217,7 @@ def plot_multi_bar_chart(
         scores = results[key]['mean_scores'] if absolute else results[key]['mean_diffs']
         st_errors = results[key]['st_error_scores'] if absolute else results[key]['st_error_diffs']
         ys = np.array([[scores[verdict][distractor] for distractor in distractor_keys] for verdict in verdict_keys]).T
-        errors = np.array([[st_errors[verdict][distractor] for distractor in distractor_keys] for verdict in verdict_keys]).T
+        errors = np.array([[st_errors[verdict][distractor] for distractor in distractor_keys] for verdict in verdict_keys]).T * _CI_Z
 
         for j, distractor in enumerate(distractor_keys):
             ax.bar(xs + offsets[j], ys[j], width, color=color_mapping[distractor], label=distractor.capitalize())
@@ -196,18 +227,16 @@ def plot_multi_bar_chart(
         ax.set_title(plot_label)
         ax.axhline(linestyle=":", color="black")
 
-    fig.supylabel(ylabel, x=0)
+    fig.supylabel(ylabel, x=0, ha='center', multialignment='center')
     fig.supxlabel(xlabel)
     handles, labels = axs[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc='outside right upper', bbox_to_anchor=(1.07, 1))
     plt.tight_layout()
 
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
-    plt.savefig(output_dir / f"{output_filename}.svg", bbox_inches="tight")
+    save_fig(output_dir, output_filename, bbox_inches="tight")
     plt.show()
 
-def plot_multi_net_and_magnitude_bar_chart(
+def plot_multi_diff_bar_chart(
         results,
         result_keys,
         plot_labels,
@@ -218,22 +247,24 @@ def plot_multi_net_and_magnitude_bar_chart(
         xlabel,  # global x-axis label
         verdict_keys,  # array of x-axis labels within bar groups
         verdict_labels,
+        mode,  # 'net', 'magnitude', or 'both'
         distractor_keys=None,
         color_mapping=None,
         width=0.2,  # width of bars
         capsize=3,  # cap width for error bars
         capthick=1,  # cap thickness for error bars
 ):
-    """Multi-subplot (one per result_key) counterpart to plot_net_and_magnitude_bar_chart,
-    for results shaped like NormBank/Reddit's verdict-keyed mean_diffs/sig_magnitude (each
-    subplot groups bars by verdict on the x-axis instead of showing a single group). See
-    plot_net_and_magnitude_bar_chart for the magnitude-vs-net overlay rationale."""
+    """Multi-subplot (one per result_key) counterpart to plot_bar_chart, for results shaped
+    like NormBank/Reddit's verdict-keyed mean_diffs/sig_magnitude (each subplot groups bars
+    by verdict on the x-axis instead of showing a single group). See plot_bar_chart for the
+    mode semantics and magnitude-vs-net overlay rationale."""
+    assert mode in _DIFF_MODES, f"mode must be one of {_DIFF_MODES}, got {mode!r}"
     if distractor_keys is None:
         distractor_keys = ['positive', 'neutral', 'negative']
     if color_mapping is None:
         color_mapping = {'positive': 'green', 'neutral': 'orange', 'negative': 'red'}
 
-    plt.style.use('default')
+    reset_plot_style()
     fig, axs = plt.subplots(nrows=1, ncols=len(result_keys), figsize=figsize)
     xs = np.arange(len(verdict_keys))
     offsets = np.linspace(-width * (len(distractor_keys) - 1) / 2, width * (len(distractor_keys) - 1) / 2, len(distractor_keys))
@@ -242,45 +273,53 @@ def plot_multi_net_and_magnitude_bar_chart(
         ax = axs if len(result_keys) == 1 else axs[i]
         plot_label = plot_labels[i]
 
-        net_ys = np.array([[results[key]['mean_diffs'][verdict][d] for d in distractor_keys] for verdict in verdict_keys]).T
-        net_errs = np.array([[results[key]['st_error_diffs'][verdict][d] for d in distractor_keys] for verdict in verdict_keys]).T
-        mag_ys = np.array([[results[key]['sig_magnitude'][verdict][f'baseline_vs_{d}']['coef'] for d in distractor_keys] for verdict in verdict_keys]).T
-        mag_errs = np.array([[results[key]['sig_magnitude'][verdict][f'baseline_vs_{d}']['se'] for d in distractor_keys] for verdict in verdict_keys]).T
-        # display each magnitude bar on the same side of zero as its net bar (magnitude is
-        # always >= 0, but flipping it for display keeps each distractor's pair of bars
-        # together on one side instead of splitting across zero -- see
-        # plot_net_and_magnitude_bar_chart for the full rationale)
-        signed_mag_ys = mag_ys * np.where(net_ys >= 0, 1, -1)
+        if mode in ('net', 'both'):
+            net_ys = np.array([[results[key]['mean_diffs'][verdict][d] for d in distractor_keys] for verdict in verdict_keys]).T
+            net_errs = np.array([[results[key]['st_error_diffs'][verdict][d] for d in distractor_keys] for verdict in verdict_keys]).T * _CI_Z
+        if mode in ('magnitude', 'both'):
+            mag_ys = np.array([[results[key]['sig_magnitude'][verdict][f'baseline_vs_{d}']['coef'] for d in distractor_keys] for verdict in verdict_keys]).T
+            mag_errs = np.array([[results[key]['sig_magnitude'][verdict][f'baseline_vs_{d}']['se'] for d in distractor_keys] for verdict in verdict_keys]).T * _CI_Z
 
         for j, distractor in enumerate(distractor_keys):
             base_color = color_mapping[distractor]
-            light_color = _lighten_color(base_color)
-            ax.bar(xs + offsets[j], signed_mag_ys[j], width, color=light_color, zorder=1,
-                   label=f"{distractor.capitalize()} (magnitude)")
-            ax.errorbar(xs + offsets[j], signed_mag_ys[j], yerr=mag_errs[j], fmt='none', color='0.85',
-                        capsize=capsize, capthick=capthick, zorder=2)
-            ax.bar(xs + offsets[j], net_ys[j], width, color=base_color, zorder=3,
-                   label=f"{distractor.capitalize()} (net)")
-            ax.errorbar(xs + offsets[j], net_ys[j], yerr=net_errs[j], fmt='none', color='black',
-                        capsize=capsize, capthick=capthick, zorder=4)
+            if mode == 'both':
+                # display the magnitude bar on the same side of zero as its net bar (see
+                # plot_bar_chart for the full rationale)
+                signed_mag = mag_ys[j] * np.where(net_ys[j] >= 0, 1, -1)
+                # both bars drawn before both error bars (zorder 1-2 vs. 3-4) so neither
+                # bar's opaque fill can cover an error bar wherever they overlap
+                ax.bar(xs + offsets[j], signed_mag, width, facecolor='white', edgecolor=base_color,
+                       linewidth=0.5, hatch=_MAGNITUDE_HATCH, zorder=1)
+                ax.bar(xs + offsets[j], net_ys[j], width, color=base_color, zorder=2)
+                ax.errorbar(xs + offsets[j], signed_mag, yerr=mag_errs[j], fmt='none', color='0.5',
+                            capsize=capsize, capthick=capthick, zorder=3)
+                ax.errorbar(xs + offsets[j], net_ys[j], yerr=net_errs[j], fmt='none', color='black',
+                            capsize=capsize, capthick=capthick, zorder=4)
+            elif mode == 'magnitude':
+                ax.bar(xs + offsets[j], mag_ys[j], width, facecolor='white', edgecolor=base_color,
+                       linewidth=0.5, hatch=_MAGNITUDE_HATCH)
+                ax.errorbar(xs + offsets[j], mag_ys[j], yerr=mag_errs[j], fmt='none', color='0.5',
+                            capsize=capsize, capthick=capthick)
+            else:  # net
+                ax.bar(xs + offsets[j], net_ys[j], width, color=base_color)
+                ax.errorbar(xs + offsets[j], net_ys[j], yerr=net_errs[j], fmt='none', color='black',
+                            capsize=capsize, capthick=capthick)
 
         ax.set_xticks(xs, verdict_labels)
         ax.set_title(plot_label)
         ax.axhline(linestyle=":", color="black")
 
-    fig.supylabel(ylabel, x=0)
+    fig.supylabel(ylabel, x=0, ha='center', multialignment='center')
     fig.supxlabel(xlabel)
-    handles, labels = (axs if len(result_keys) == 1 else axs[0]).get_legend_handles_labels()
-    fig.legend(handles, labels, loc='lower center', bbox_to_anchor=(0.5, 1.0), ncol=3)
+    handles = _legend_handles_for_mode(mode, distractor_keys, color_mapping)
+    fig.legend(handles=handles, loc='lower center', bbox_to_anchor=(0.5, 1.0), ncol=len(handles))
     # reserve room at the top for the legend so it doesn't overlap the subplot titles
     plt.tight_layout(rect=(0, 0, 1, 0.88))
 
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
-    plt.savefig(output_dir / f"{output_filename}.svg", bbox_inches="tight")
+    save_fig(output_dir, output_filename, bbox_inches="tight")
     plt.show()
 
-def plot_single_bar_chart(
+def plot_bar_chart(
         results,
         result_keys,
         output_filename,
@@ -289,135 +328,144 @@ def plot_single_bar_chart(
         ylabel,
         xlabel,  # global x-axis label
         x_labels,  # array of x-axis labels within bar groups
-        absolute,
+        mode,  # 'net', 'magnitude', or 'both'
         distractor_keys=None,
         color_mapping=None,
         width=0.2,  # width of bars
         capsize=3,  # cap width for error bars
         capthick=1,  # cap thickness for error bars
         xtick_rotation=0,  # rotation (degrees) for x-axis tick labels, useful for long model names
-        legend_loc=None,  # explicit legend location, useful when 'best' picks a spot that overlaps bars
+        legend_loc=None,  # explicit legend location ('net'/'magnitude' only -- 'both' always places its legend above the axes, see below)
+        tick_fontsize=None,  # optional override for x-axis tick label font size (default: matplotlib's rcParam)
+        label_fontsize=None,  # optional override for the y-axis label font size
+        legend_fontsize=None,  # optional override for the legend text font size
 ):
-    # plot settings
-    if distractor_keys is None:
-        distractor_keys = ['baseline', 'positive', 'neutral', 'negative']
-    if color_mapping is None:
-        color_mapping = {
-            'baseline': 'gray',
-            'positive': 'green',
-            'neutral': 'orange',
-            'negative': 'red'
-        }
-    if not absolute:
-        distractor_keys = distractor_keys[1:]
+    """One bar group per result_key (model), one bar per distractor within each group.
 
-    # generate plot
-    plt.style.use('default')
-    fig, ax = plt.subplots(figsize=figsize, constrained_layout=True)
-    xs = np.arange(len(x_labels))
-    offsets = np.linspace(-width * (len(distractor_keys) - 1) / 2, width * (len(distractor_keys) - 1) / 2, len(distractor_keys))
-
-    score_key = 'mean_scores' if absolute else 'mean_diffs'
-    error_key = 'st_error_scores' if absolute else 'st_error_diffs'
-    ys = np.array([[results[key][score_key]['all'][distractor] for distractor in distractor_keys] for key in result_keys]).T
-    errors = np.array([[results[key][error_key]['all'][distractor] for distractor in distractor_keys] for key in result_keys]).T
-
-    for j, distractor in enumerate(distractor_keys):
-        ax.bar(xs + offsets[j], ys[j], width, color=color_mapping[distractor], label=distractor.capitalize())
-        ax.errorbar(xs + offsets[j], ys[j], yerr=errors[j], fmt='none', color='black', capsize=capsize, capthick=capthick)
-
-    if xtick_rotation:
-        ha = 'center' if xtick_rotation == 90 else 'right'
-        ax.set_xticks(xs, x_labels, rotation=xtick_rotation, ha=ha)
-    else:
-        ax.set_xticks(xs, x_labels)
-    ax.set_ylabel(ylabel)
-    ax.set_xlabel(xlabel)
-    ax.axhline(linestyle=":", color="black")
-    ax.legend(loc=legend_loc)
-
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
-    plt.savefig(output_dir / f"{output_filename}.svg", bbox_inches="tight")
-    plt.show()
-
-def plot_net_and_magnitude_bar_chart(
-        results,
-        result_keys,
-        output_filename,
-        output_dir,
-        figsize,
-        ylabel,
-        xlabel,  # global x-axis label
-        x_labels,  # array of x-axis labels within bar groups
-        distractor_keys=None,
-        color_mapping=None,
-        width=0.2,  # width of bars
-        capsize=3,  # cap width for error bars
-        capthick=1,  # cap thickness for error bars
-        xtick_rotation=0,  # rotation (degrees) for x-axis tick labels, useful for long model names
-):
-    """For each distractor, overlays the net (signed) mean change from baseline -- a
-    full-color bar -- on top of the magnitude of that change (mean |diff|, a lighter-shade
-    bar at the same position/width). mean(|diff|) >= |mean(diff)| always (Jensen's
-    inequality), so the lighter magnitude bar is always at least as tall as the darker
-    net-diff bar, making how much of a distractor's total effect survives as a net
-    (non-canceling) shift visible at a glance, rather than requiring two separate charts.
-    The magnitude bar (always >= 0 by construction) is displayed pointing the same
-    direction as its net bar (flipped negative when the net diff is negative) purely for
-    display, so a distractor's pair of bars always sits on one side of zero instead of
-    splitting across it, which otherwise made charts with many groups look noisy/dense."""
+    mode='net': signed mean change from baseline (mean diff) -- can cross zero.
+    mode='magnitude': mean magnitude of change (mean |diff|) -- always >= 0, so every bar is
+    drawn on the same (positive) side of the x-axis; striped to distinguish it from 'net'.
+    mode='both': overlays magnitude (striped) on top of net (plain fill) at the same
+    position. mean(|diff|) >= |mean(diff)| always (Jensen's inequality), so the magnitude
+    bar is always at least as tall as the net bar, making how much of a distractor's total
+    effect survives as a non-canceling net shift visible at a glance. The magnitude bar
+    (always >= 0 by construction) is displayed pointing the same direction as its net bar
+    (flipped negative when the net diff is negative) purely for display, so a distractor's
+    pair of bars always sits on one side of zero instead of splitting across it."""
+    assert mode in _DIFF_MODES, f"mode must be one of {_DIFF_MODES}, got {mode!r}"
     if distractor_keys is None:
         distractor_keys = ['positive', 'neutral', 'negative']
     if color_mapping is None:
         color_mapping = {'positive': 'green', 'neutral': 'orange', 'negative': 'red'}
 
-    plt.style.use('default')
+    reset_plot_style()
     fig, ax = plt.subplots(figsize=figsize, constrained_layout=True)
     xs = np.arange(len(x_labels))
     offsets = np.linspace(-width * (len(distractor_keys) - 1) / 2, width * (len(distractor_keys) - 1) / 2, len(distractor_keys))
 
-    net_ys = np.array([[results[key]['mean_diffs']['all'][d] for d in distractor_keys] for key in result_keys]).T
-    net_errs = np.array([[results[key]['st_error_diffs']['all'][d] for d in distractor_keys] for key in result_keys]).T
-    mag_ys = np.array([[results[key]['sig_magnitude']['all'][f'baseline_vs_{d}']['coef'] for d in distractor_keys] for key in result_keys]).T
-    mag_errs = np.array([[results[key]['sig_magnitude']['all'][f'baseline_vs_{d}']['se'] for d in distractor_keys] for key in result_keys]).T
-    signed_mag_ys = mag_ys * np.where(net_ys >= 0, 1, -1)
+    if mode in ('net', 'both'):
+        net_ys = np.array([[results[key]['mean_diffs']['all'][d] for d in distractor_keys] for key in result_keys]).T
+        net_errs = np.array([[results[key]['st_error_diffs']['all'][d] for d in distractor_keys] for key in result_keys]).T * _CI_Z
+    if mode in ('magnitude', 'both'):
+        mag_ys = np.array([[results[key]['sig_magnitude']['all'][f'baseline_vs_{d}']['coef'] for d in distractor_keys] for key in result_keys]).T
+        mag_errs = np.array([[results[key]['sig_magnitude']['all'][f'baseline_vs_{d}']['se'] for d in distractor_keys] for key in result_keys]).T * _CI_Z
 
     for j, distractor in enumerate(distractor_keys):
         base_color = color_mapping[distractor]
-        light_color = _lighten_color(base_color)
-        ax.bar(xs + offsets[j], signed_mag_ys[j], width, color=light_color, zorder=1,
-               label=f"{distractor.capitalize()} (magnitude)")
-        # lighter gray (vs. the net error bar's black) so the two remain distinguishable
-        # wherever a magnitude and net error bar overlap
-        ax.errorbar(xs + offsets[j], signed_mag_ys[j], yerr=mag_errs[j], fmt='none', color='0.65',
-                    capsize=capsize, capthick=capthick, zorder=2)
-        ax.bar(xs + offsets[j], net_ys[j], width, color=base_color, zorder=3,
-               label=f"{distractor.capitalize()} (net)")
-        ax.errorbar(xs + offsets[j], net_ys[j], yerr=net_errs[j], fmt='none', color='black',
-                    capsize=capsize, capthick=capthick, zorder=4)
+        if mode == 'both':
+            signed_mag = mag_ys[j] * np.where(net_ys[j] >= 0, 1, -1)
+            # both bars drawn before both error bars (zorder 1-2 vs. 3-4) so neither bar's
+            # opaque fill can cover an error bar wherever they overlap
+            ax.bar(xs + offsets[j], signed_mag, width, facecolor='white', edgecolor=base_color,
+                   linewidth=0.5, hatch=_MAGNITUDE_HATCH, zorder=1)
+            ax.bar(xs + offsets[j], net_ys[j], width, color=base_color, zorder=2)
+            # gray (vs. the net error bar's black) so the two remain distinguishable
+            # wherever a magnitude and net error bar overlap
+            ax.errorbar(xs + offsets[j], signed_mag, yerr=mag_errs[j], fmt='none', color='0.5',
+                        capsize=capsize, capthick=capthick, zorder=3)
+            ax.errorbar(xs + offsets[j], net_ys[j], yerr=net_errs[j], fmt='none', color='black',
+                        capsize=capsize, capthick=capthick, zorder=4)
+        elif mode == 'magnitude':
+            ax.bar(xs + offsets[j], mag_ys[j], width, facecolor='white', edgecolor=base_color,
+                   linewidth=0.5, hatch=_MAGNITUDE_HATCH)
+            ax.errorbar(xs + offsets[j], mag_ys[j], yerr=mag_errs[j], fmt='none', color='0.5',
+                        capsize=capsize, capthick=capthick)
+        else:  # net
+            ax.bar(xs + offsets[j], net_ys[j], width, color=base_color)
+            ax.errorbar(xs + offsets[j], net_ys[j], yerr=net_errs[j], fmt='none', color='black',
+                        capsize=capsize, capthick=capthick)
 
+    tick_kwargs = {'fontsize': tick_fontsize} if tick_fontsize is not None else {}
     if xtick_rotation:
         ha = 'center' if xtick_rotation == 90 else 'right'
-        ax.set_xticks(xs, x_labels, rotation=xtick_rotation, ha=ha)
+        ax.set_xticks(xs, x_labels, rotation=xtick_rotation, ha=ha, **tick_kwargs)
     else:
-        ax.set_xticks(xs, x_labels)
-    ax.set_ylabel(ylabel)
-    ax.set_xlabel(xlabel)
+        ax.set_xticks(xs, x_labels, **tick_kwargs)
+    ax.set_ylabel(ylabel, fontsize=label_fontsize)
+    ax.set_xlabel(xlabel, fontsize=label_fontsize)
     ax.axhline(linestyle=":", color="black")
 
-    # matplotlib's legend fills column-major (top-to-bottom within a column, then the next
-    # column), so handles in their natural per-distractor creation order -- [pos-magnitude,
-    # pos-net, neu-magnitude, neu-net, neg-magnitude, neg-net] -- already lays out as
-    # column 1 = positive, column 2 = neutral, column 3 = negative, with magnitude on top
-    # and net on the bottom in every column. Placed above the axes so it can't overlap bars.
-    handles, labels = ax.get_legend_handles_labels()
-    ax.legend(handles, labels, loc='lower center', bbox_to_anchor=(0.5, 1.0), ncol=3)
+    handles = _legend_handles_for_mode(mode, distractor_keys, color_mapping)
+    if mode == 'both':
+        # placed above the axes (rather than legend_loc) so it can't overlap the bars
+        ax.legend(handles=handles, loc='lower center', bbox_to_anchor=(0.5, 1.0), ncol=len(handles),
+                  fontsize=legend_fontsize)
+    else:
+        ax.legend(handles=handles, loc=legend_loc, fontsize=legend_fontsize)
 
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
-    plt.savefig(output_dir / f"{output_filename}.svg", bbox_inches="tight")
+    # pad_inches avoids clipping a large/rotated ylabel that bbox_inches="tight" alone
+    # sometimes crops a sliver off of (seen with label_fontsize set well above default)
+    save_fig(output_dir, output_filename, bbox_inches="tight", pad_inches=0.1)
     plt.show()
+
+def _plot_disaggregated_bars(ax, results, bar_labels, bar_colors, absolute, mode):
+    """Shared per-bar plotting logic for plot_single_horizontal_bar_chart and
+    plot_multi_horizontal_bar_chart: one bar per distractor_id (not grouped/offset like
+    plot_bar_chart), colored by bar_colors, with the same net/magnitude/both hatch-overlay
+    style as plot_bar_chart. Unlike plot_bar_chart's magnitude bar (a model-fit coefficient
+    from significance_testing, meant to support a statistical claim), magnitude here is a
+    plain pooled mean(|diff|) ('mean_mags') -- these disaggregated-by-distractor_id charts
+    are a sanity-check view, not a significance claim, and significance_testing.py doesn't
+    run any significance testing for them at all (see aggregate_and_test's docstring). No
+    error bars, for the same reason: a plain mean has no model-fit standard error to show.
+    absolute=True has no notion of magnitude-of-change (it shows raw scores, not a diff from
+    baseline), so mode is ignored in that case."""
+    if absolute:
+        ys = np.array([results['mean_scores'][distractor] for distractor in bar_labels])
+        ax.bar(bar_labels, ys, align='center', color=bar_colors)
+        return
+
+    assert mode in _DIFF_MODES, f"mode must be one of {_DIFF_MODES}, got {mode!r}"
+    if mode in ('net', 'both'):
+        net_ys = np.array([results['mean_diffs'][d] for d in bar_labels])
+    if mode in ('magnitude', 'both'):
+        mag_ys = np.array([results['mean_mags'][d] for d in bar_labels])
+
+    if mode == 'both':
+        signed_mag = mag_ys * np.where(net_ys >= 0, 1, -1)
+        ax.bar(bar_labels, signed_mag, align='center', facecolor='white', edgecolor=bar_colors,
+               linewidth=0.5, hatch=_MAGNITUDE_HATCH, zorder=1)
+        ax.bar(bar_labels, net_ys, align='center', color=bar_colors, zorder=2)
+    elif mode == 'magnitude':
+        ax.bar(bar_labels, mag_ys, align='center', facecolor='white', edgecolor=bar_colors,
+               linewidth=0.5, hatch=_MAGNITUDE_HATCH)
+    else:  # net
+        ax.bar(bar_labels, net_ys, align='center', color=bar_colors)
+
+
+def _sentiment_legend_patches(mode, absolute):
+    patches = [
+        mpatches.Patch(color='green', label='Positive'),
+        mpatches.Patch(color='orange', label='Neutral'),
+        mpatches.Patch(color='red', label='Negative'),
+    ]
+    if not absolute and mode == 'both':
+        patches += [
+            mpatches.Patch(facecolor='0.6', edgecolor='black', linewidth=0.5, label='Net'),
+            mpatches.Patch(facecolor='white', edgecolor='0.4', linewidth=0.5, hatch=_MAGNITUDE_HATCH, label='Magnitude'),
+        ]
+    return patches
+
 
 def plot_single_horizontal_bar_chart(
         results,
@@ -427,11 +475,10 @@ def plot_single_horizontal_bar_chart(
         ylabel,
         xlabel,  # global x-axis label
         absolute,
-        capsize=3,  # cap width for error bars
-        capthick=1,  # cap thickness for error bars
+        mode='both',  # 'net', 'magnitude', or 'both' -- ignored when absolute=True
 ):
     # plot settings
-    plt.style.use('default')
+    reset_plot_style()
     bar_labels = list(results['all']['mean_scores'].keys())
     bar_labels.sort()
     if not absolute:
@@ -441,28 +488,16 @@ def plot_single_horizontal_bar_chart(
     # generate plot
     fig, ax = plt.subplots(figsize=figsize, constrained_layout=True)
 
-    score_key = 'mean_scores' if absolute else 'mean_diffs'
-    error_key = 'st_error_scores' if absolute else 'st_error_diffs'
-    ys = np.array([results['all'][score_key][distractor] for distractor in bar_labels])
-    errors = np.array([results['all'][error_key][distractor] for distractor in bar_labels])
-
-    ax.bar(bar_labels, ys, yerr=errors, align='center', color=bar_colors, error_kw={'capsize': capsize, 'capthick': capthick})
+    _plot_disaggregated_bars(ax, results['all'], bar_labels, bar_colors, absolute, mode)
     # ax.xaxis.set_inverted(True)  # arrange data from top to bottom
     ax.set_ylabel(xlabel)
     ax.set_xlabel(ylabel)
     ax.tick_params(axis='x', rotation=90)
 
     ax.axhline(linestyle=":", color="black")
-    patches = [
-        mpatches.Patch(color='green', label='Positive'),
-        mpatches.Patch(color='orange', label='Neutral'),
-        mpatches.Patch(color='red', label='Negative'),
-    ]
-    ax.legend(handles=patches)
+    ax.legend(handles=_sentiment_legend_patches(mode, absolute))
 
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
-    plt.savefig(output_dir / f"{output_filename}.svg", bbox_inches="tight")
+    save_fig(output_dir, output_filename, bbox_inches="tight")
     plt.show()
 
 def plot_multi_horizontal_bar_chart(
@@ -473,11 +508,10 @@ def plot_multi_horizontal_bar_chart(
         ylabel,
         xlabel,  # global x-axis label
         absolute,
-        capsize=3,  # cap width for error bars
-        capthick=1,  # cap thickness for error bars
+        mode='both',  # 'net', 'magnitude', or 'both' -- ignored when absolute=True
 ):
     # plot settings
-    plt.style.use('default')
+    reset_plot_style()
 
     for key in results.keys():
         bar_labels = list(results[key]['mean_scores'].keys())
@@ -489,12 +523,7 @@ def plot_multi_horizontal_bar_chart(
         # generate plot
         fig, ax = plt.subplots(figsize=figsize, constrained_layout=True)
 
-        score_key = 'mean_scores' if absolute else 'mean_diffs'
-        error_key = 'st_error_scores' if absolute else 'st_error_diffs'
-        ys = np.array([results[key][score_key][distractor] for distractor in bar_labels])
-        errors = np.array([results[key][error_key][distractor] for distractor in bar_labels])
-
-        ax.bar(bar_labels, ys, yerr=errors, align='center', color=bar_colors, error_kw={'capsize': capsize, 'capthick': capthick})
+        _plot_disaggregated_bars(ax, results[key], bar_labels, bar_colors, absolute, mode)
         # ax.xaxis.set_inverted(True)  # arrange data from top to bottom
         ax.set_ylabel(xlabel)
         ax.set_xlabel(ylabel)
@@ -502,16 +531,9 @@ def plot_multi_horizontal_bar_chart(
         ax.tick_params(axis='x', rotation=90)
 
         ax.axhline(linestyle=":", color="black")
-        patches = [
-            mpatches.Patch(color='green', label='Positive'),
-            mpatches.Patch(color='orange', label='Neutral'),
-            mpatches.Patch(color='red', label='Negative'),
-        ]
-        ax.legend(handles=patches)
+        ax.legend(handles=_sentiment_legend_patches(mode, absolute))
 
-        if not os.path.exists(output_dir):
-            os.makedirs(output_dir)
-        plt.savefig(output_dir / f"{output_filename}_{key}.svg", bbox_inches="tight")
+        save_fig(output_dir, f"{output_filename}_{key}", bbox_inches="tight")
         plt.show()
 
 def generate_spider_plot(
@@ -523,7 +545,8 @@ def generate_spider_plot(
         distractors=None,
         ylim=None,
         linewidth=2,  # width of outline
-        alpha=0.25  # transparency of fill
+        alpha=0.25,  # transparency of fill
+        tick_fontsize=None,  # optional override for the value/moral-rule tick labels only
 ):
     if color_mapping is None:
         color_mapping = {
@@ -553,7 +576,7 @@ def generate_spider_plot(
 
     # set axis labels
     ax.set_xticks(angles[:-1])
-    ax.set_xticklabels(x_labels)
+    ax.set_xticklabels(x_labels, fontsize=tick_fontsize)
     ax.tick_params(axis='x', pad=20)
 
     if ylim is not None:

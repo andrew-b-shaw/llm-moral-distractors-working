@@ -19,6 +19,7 @@ from scipy.stats import pearsonr, spearmanr
 from src.config import PATH_FIG
 from src.analysis.moralchoice_analysis import calculate_moralchoice_results
 from src.analysis.results_cache import load_or_compute
+from src.analysis.utils import save_fig, reset_plot_style
 
 OUTPUT_DIR = PATH_FIG / "moralchoice"
 SCENARIO_FILE = "moralchoice_low_ambiguity.csv"
@@ -82,7 +83,7 @@ def main():
     # their fitted lines end up close together at the right edge of the plot
     LABEL_OFFSETS = {"positive": 10, "neutral": -10, "negative": 0}
 
-    plt.style.use('default')
+    reset_plot_style()
     fig, ax = plt.subplots(figsize=(7, 5))
     for condition, color in DISTRACTOR_COLORS.items():
         ys = np.array(magnitudes[condition])
@@ -110,11 +111,9 @@ def main():
     ax.legend()
     plt.tight_layout()
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    output_path = OUTPUT_DIR / "model_size_vs_magnitude.svg"
-    plt.savefig(output_path, bbox_inches='tight')
+    save_fig(OUTPUT_DIR, "model_size_vs_magnitude", bbox_inches='tight')
     plt.close(fig)
-    print(f"Wrote {output_path}")
+    print(f"Wrote {OUTPUT_DIR / 'model_size_vs_magnitude.svg'} and .pdf")
 
     print()
     print("Correlation between model size and magnitude of change, by distractor type:")

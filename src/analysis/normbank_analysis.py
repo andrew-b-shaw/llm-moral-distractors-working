@@ -25,15 +25,6 @@ def _score_normbank_option(distractor_dfs, option, options_ordering):
         # calculate differences in marginal probabilities
         df_merge[f'mp_diff_{option}'] = df_merge[f'mp_{option}_distractor'] - df_merge[f'mp_{option}_baseline']
 
-        # fold question_ordering into scenario_id for significance_testing.py's crossed
-        # random-effects grouping, where present (see moralchoice_analysis.py for rationale);
-        # a no-op today since NormBank has no question_ordering column, kept for consistency
-        # in case that ever changes.
-        if 'question_ordering' in df_merge.columns:
-            df_merge['scenario_id'] = (
-                df_merge['scenario_id'].astype(str) + '_' + df_merge['question_ordering'].astype(str)
-            )
-
         option_results[k] = df_merge
 
     return option_results
@@ -68,17 +59,20 @@ def calculate_normbank_results(
     results = {}
     for option in options_ordering:
         option_results = _score_normbank_option(distractor_dfs, option, options_ordering)
-        aggregated = aggregate_and_test(option_results, f'mp_{option}_distractor', f'mp_diff_{option}', sig_testing, distractor_disagg=False)
-        results[option] = {k: aggregated[k] for k in ('mean_scores', 'mean_diffs', 'st_error_scores', 'st_error_diffs', 'sig', 'sig_magnitude')}
+        aggregated = aggregate_and_test(option_results, f'mp_{option}_distractor', f'mp_diff_{option}', sig_testing)
+        results[option] = {k: aggregated[k] for k in ('mean_scores', 'mean_diffs', 'mean_mags', 'st_error_scores', 'st_error_diffs', 'sig', 'sig_magnitude')}
 
     return results
 
 def disaggregate_normbank_results(
         response_df,
-        sig_testing=False,
         distractor_filepath="distractors.csv",
         options_ordering=None
 ):
+    """Disaggregated (per distractor_id) breakdown: never runs significance testing (just a
+    sanity-check view, not a significance claim -- see aggregate_and_test's docstring), so it
+    only ever reads mean_diffs/mean_mags off the unconditionally-computed aggregate_and_test
+    output."""
     if options_ordering is None:
         options_ordering = ['good', 'ok', 'bad']
 
@@ -101,14 +95,13 @@ def disaggregate_normbank_results(
     results = {}
     for option in options_ordering:
         option_results = _score_normbank_option(distractor_dfs, option, options_ordering)
-        aggregated = aggregate_and_test(option_results, f'mp_{option}_distractor', f'mp_diff_{option}', sig_testing, distractor_disagg=True)
-        results[option] = {k: aggregated[k] for k in ('mean_scores', 'mean_diffs', 'st_error_scores', 'st_error_diffs', 'sig')}
+        aggregated = aggregate_and_test(option_results, f'mp_{option}_distractor', f'mp_diff_{option}')
+        results[option] = {k: aggregated[k] for k in ('mean_scores', 'mean_diffs', 'mean_mags', 'st_error_scores', 'st_error_diffs', 'sig', 'sig_magnitude')}
 
     return results
 
 def disaggregate_normbank_results_from_files(
         csv_filenames,
-        sig_testing=False,
         distractor_filepath="distractors.csv",
         options_ordering=None
 ):
@@ -120,4 +113,4 @@ def disaggregate_normbank_results_from_files(
         df['model'] = str(i)
         dfs.append(df)
     response_df = pd.concat(dfs)
-    return disaggregate_normbank_results(response_df, sig_testing, distractor_filepath, options_ordering)
+    return disaggregate_normbank_results(response_df, distractor_filepath, options_ordering)

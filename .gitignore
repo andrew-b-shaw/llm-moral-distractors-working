@@ -10,3 +10,5 @@ data/csv_results/
 venv/
 *.pyc
 .idea/
+tmp/
+data/batch/

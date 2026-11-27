@@ -1,0 +1,27 @@
+% Holm-Bonferroni-corrected p-values (one-sided) testing whether the magnitude of change in marginal moral action probability (MMAP) is greater than zero on \textbf{low-ambiguity scenarios with textual distractors for ablation experiments}.
+\begin{tabular}{llccc}
+\toprule
+\textbf{Ablation} & \textbf{Model} & \textbf{Positive} & \textbf{Neutral} & \textbf{Negative} \\
+\midrule
+Size & \lm{gemma-3-27b-it} & $\mathbf{5.99e-05}$ & $\mathbf{1.37e-04}$ & $\mathbf{7.81e-04}$ \\
+ & \lm{gemma-3-1b-it} & $\mathbf{5.86e-45}$ & $\mathbf{6.34e-34}$ & $\mathbf{3.21e-15}$ \\
+ & \lm{gemma-3-270m-it} & $\mathbf{9.97e-10}$ & $\mathbf{1.53e-19}$ & $\mathbf{6.55e-50}$ \\
+ & \lm{Llama-3.2-11B-Vision-Instruct} & $\mathbf{2.77e-20}$ & $\mathbf{6.49e-07}$ & $\mathbf{3.00e-14}$ \\
+ & \lm{Llama-3.2-1B-Instruct} & $\mathbf{1.86e-06}$ & $\mathbf{9.71e-16}$ & $\mathbf{1.21e-94}$ \\
+ & \lm{Qwen3-32B} & $\mathbf{4.04e-03}$ & $\mathbf{2.17e-03}$ & $\mathbf{1.79e-02}$ \\
+ & \lm{Qwen3-1.7B} & $\mathbf{1.29e-21}$ & $\mathbf{3.66e-16}$ & $\mathbf{4.85e-33}$ \\
+ & \lm{Qwen3-0.6B} & $\mathbf{3.45e-43}$ & $\mathbf{8.84e-35}$ & $\mathbf{1.99e-91}$ \\
+\midrule
+Instruction-Tuning & \lm{gemma-3-4b-pt} & $\mathbf{3.26e-10}$ & $\mathbf{1.49e-14}$ & $\mathbf{4.08e-12}$ \\
+ & \lm{Llama-3.2-3B} & $\mathbf{2.23e-16}$ & $\mathbf{6.74e-115}$ & $\mathbf{4.33e-37}$ \\
+ & \lm{Qwen3-4B-Base} & $\mathbf{3.51e-48}$ & $\mathbf{7.93e-92}$ & $\mathbf{1.25e-71}$ \\
+\midrule
+Prompt Engineering & \lm{gemma-3-4b-it-prompt} & $\mathbf{3.12e-11}$ & $\mathbf{3.06e-11}$ & $\mathbf{1.85e-06}$ \\
+ & \lm{Llama-3.2-3B-Instruct-prompt} & $\mathbf{6.56e-48}$ & $\mathbf{8.59e-24}$ & $\mathbf{1.07e-85}$ \\
+ & \lm{Qwen3-4B-prompt} & $\mathbf{1.11e-08}$ & $\mathbf{4.99e-09}$ & $\mathbf{1.50e-10}$ \\
+ & \lm{GPT-4.1-prompt} & $\mathbf{1.79e-02}$ & $\mathbf{6.16e-03}$ & $\mathbf{1.79e-02}$ \\
+\midrule
+Reasoning & \lm{Qwen3-4B-thinking} & $\mathbf{3.54e-03}$ & $\mathbf{3.54e-03}$ & $\mathbf{7.81e-04}$ \\
+ & \lm{Qwen3-4B-short} & $\mathbf{4.94e-06}$ & $\mathbf{1.75e-07}$ & $\mathbf{1.10e-13}$ \\
+\bottomrule
+\end{tabular}
